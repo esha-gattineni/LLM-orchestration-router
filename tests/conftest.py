@@ -22,3 +22,4 @@ def isolate(monkeypatch):
     monkeypatch.setattr(settings, "FALLBACK_ENABLED", True)
     monkeypatch.setattr(settings, "PRIMARY_BUDGET_FRACTION", 0.65)
     monkeypatch.setattr(settings, "FAST_MODEL", "claude")
+    monkeypatch.setattr(settings, "ROUTER_API_KEY", "")
