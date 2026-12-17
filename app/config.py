@@ -10,11 +10,13 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     ALLOWED_ORIGINS: list[str] = ["http://localhost:3000"]
     APPLICATIONINSIGHTS_CONNECTION_STRING: str = ""
+    # When set, every /api/v1 call must send it as "Authorization: Bearer <key>" or "X-API-Key".
+    ROUTER_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
-    OPENAI_MODEL: str = "gpt-4o"
+    OPENAI_MODEL: str = "gpt-5.6"
     OPENAI_MAX_TOKENS: int = Field(default=4096, gt=0)
     ANTHROPIC_API_KEY: str = ""
-    ANTHROPIC_MODEL: str = "claude-opus-4-5"
+    ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     ANTHROPIC_MAX_TOKENS: int = Field(default=4096, gt=0)
     # USD per million tokens. Supply rates for the exact configured model.
     OPENAI_INPUT_USD_PER_MILLION: float | None = Field(default=None, ge=0)

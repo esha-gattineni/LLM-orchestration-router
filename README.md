@@ -76,6 +76,9 @@ Automatic fallback: if the primary model errors, the request retries on the othe
 | `GET` | `/health/ready` | Readiness probe |
 | `POST` | `/api/v1/chat/completions` | Route + complete a chat request |
 | `GET` | `/api/v1/metrics/summary` | Routing stats & cost savings |
+| `POST` | `/api/v1/cards/rules/parse` | Plain-English card policy → validated card controls |
+| `POST` | `/api/v1/cards/decisions/explain` | Explain an approve/decline from the rules that ran |
+| `POST` | `/api/v1/cards/agent-purchases/check-intent` | Does an AI agent's purchase fit its spending mandate? |
 
 ### Chat Request
 
@@ -117,6 +120,29 @@ POST /api/v1/chat/completions
 }
 ```
 
+### Card copilot tasks
+
+The `/api/v1/cards/*` endpoints are the AI layer for card-auth-engine, a corporate card authorization engine. Each task:
+
+1. builds a fixed prompt and puts user-supplied text (a policy, a merchant name, an agent's purchase description) inside tags marked as data, against prompt injection;
+2. **routes on the user's input only**, not the long fixed prompt, so explaining a decline lands on the cheaper model and a long multi-part policy lands on the stronger one;
+3. parses and **validates the model's JSON** (merchant category codes are 4 digits, limits are positive, verdicts are one of `consistent` / `inconsistent` / `unclear`), and answers `502` instead of passing on a bad answer;
+4. returns the routing decision and cost with the result.
+
+```json
+POST /api/v1/cards/agent-purchases/check-intent
+{
+  "mandate":  { "purpose": "Buy one Figma Professional seat for the design team", "max_amount_minor": 2000 },
+  "purchase": { "merchant_name": "Figma", "mcc": "5817", "amount_minor": 1800,
+                "description": "Gift card for my friend's birthday" },
+  "latency_budget_ms": 7500
+}
+→ { "verdict": "inconsistent", "reason": "A gift card is not a design tool seat.",
+    "model_used": "claude", "routing": { "complexity_score": 0.07, ... }, "usage": { "cost_usd": 0.0004, ... } }
+```
+
+Set `ROUTER_API_KEY` to require `Authorization: Bearer <key>` (or `X-API-Key`) on every `/api/v1` call.
+
 ---
 
 ## Getting Started
@@ -132,14 +158,14 @@ POST /api/v1/chat/completions
 
 ```bash
 # 1. Clone
-git clone https://github.com/<your-username>/llm-orchestration.git
-cd llm-orchestration
+git clone https://github.com/esha-gattineni/LLM-orchestration-router.git
+cd LLM-orchestration-router
 
 # 2. Create virtualenv
 python -m venv .venv && source .venv/bin/activate
 
 # 3. Install dependencies
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # 4. Configure environment
 cp .env.example .env
@@ -175,10 +201,14 @@ All settings are driven by environment variables (see `.env.example`):
 |---|---|---|
 | `OPENAI_API_KEY` | — | OpenAI secret key |
 | `ANTHROPIC_API_KEY` | — | Anthropic secret key |
+| `OPENAI_MODEL` | `gpt-5.6` | Model id behind the `gpt-4` (complex) route |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Model id behind the `claude` (simple / fast) route |
+| `*_INPUT_USD_PER_MILLION`, `*_OUTPUT_USD_PER_MILLION` | — | Prices for cost estimates; unset means cost is reported as unknown |
 | `COMPLEXITY_THRESHOLD` | `0.65` | Score above which GPT-4 is preferred |
-| `LATENCY_BUDGET_MS` | `3000` | Default max latency; <1500ms forces Claude |
-| `MAX_TOKEN_COST_RATIO` | `1.5` | GPT4/Claude cost ratio ceiling |
-| `FALLBACK_MODEL` | `claude` | Model to try if primary fails |
+| `LATENCY_BUDGET_MS` | `30000` | Default max latency; <1500ms forces the fast model |
+| `MAX_TOKEN_COST_RATIO` | `1.5` | GPT4/Claude cost ratio ceiling for borderline scores |
+| `FALLBACK_ENABLED` | `true` | Retry on the other model after a timeout, rate limit or 5xx |
+| `ROUTER_API_KEY` | — | Shared secret required on `/api/v1` when set |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | — | Azure App Insights (optional) |
 
 ---
